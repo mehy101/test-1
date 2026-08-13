@@ -187,9 +187,17 @@ export function signOut(): void {
  * Output: "YYYY-MM-DDTHH:MM:SS" (Google accepts local dateTime without offset).
  */
 function toGCalDate(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(iso);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
-  // Already has offset or is date-only — return as-is
+  // If it's already a date-only string (e.g. "2026-08-13"), return as-is
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    return iso;
+  }
+
+  // Convert to Date and return standard ISO string with 'Z' suffix (e.g., "2026-08-13T10:00:00.000Z")
+  const date = new Date(iso);
+  if (!isNaN(date.getTime())) {
+    return date.toISOString();
+  }
+
   return iso;
 }
 
@@ -201,13 +209,20 @@ export async function syncToGoogleCalendar(events: SyllabusEvent[], reminderMode
   let failed = 0;
 
   const reminders = buildReminders(reminderMode);
+  const userTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   for (const ev of events) {
     const body: any = {
       summary: ev.title,
       description: `${ev.type}\n\n${ev.description}`.trim(),
-      start: { dateTime: toGCalDate(ev.startDate) },
-      end: { dateTime: toGCalDate(ev.endDate) },
+      start: {
+        dateTime: toGCalDate(ev.startDate),
+        timeZone: userTimeZone,
+      },
+      end: {
+        dateTime: toGCalDate(ev.endDate),
+        timeZone: userTimeZone,
+      },
       reminders,
     };
     try {
